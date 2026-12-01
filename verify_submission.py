@@ -74,17 +74,37 @@ except Exception as e:
     check("Normal live research run", False, repr(e))
     traceback.print_exc()
 
-# 5. Deliberately induced failure and recovery
-print("\n--- FAILURE RECOVERY TEST ---")
+
+# 5. Deliberately induced failure and deterministic recovery
+print()
+print("--- FAILURE RECOVERY TEST ---")
 try:
-    agent = ResearchAgent(max_results=3, induce_failure=True)
-    result = agent.run("Research agentic AI trends and reliable sources.")
+    import agent.orchestrator as orchestrator
+
+    original_search = orchestrator.web_search
+
+    def mocked_search(query, max_results):
+        return [{
+            "title": "Mock research result",
+            "snippet": "Deterministic test evidence for retry recovery.",
+            "url": "https://example.com/research-test"
+        }]
+
+    orchestrator.web_search = mocked_search
+    try:
+        agent = ResearchAgent(max_results=3, induce_failure=True)
+        result = agent.run("Research agentic AI trends and reliable sources.")
+    finally:
+        orchestrator.web_search = original_search
+
     trace = result.get("trace", [])
-    failed = any(x.get("status") == "failed" for x in trace)
-    recovered = any(x.get("status") == "recovered" for x in trace)
-    check("Controlled failure was recorded", failed)
-    check("Retry/recovery was recorded", recovered)
+    failed_event = any(x.get("status") == "failed" for x in trace)
+    recovered_event = any(x.get("status") == "recovered" for x in trace)
+
+    check("Controlled failure was recorded", failed_event)
+    check("Retry/recovery was recorded", recovered_event)
     check("Failure run returns structured report", isinstance(result.get("report"), dict))
+    check("Recovered source is present", len(result.get("sources", [])) > 0)
     print("Failure test status:", result.get("status"))
     print("Recoveries:", result.get("metrics", {}).get("recoveries"))
 except Exception as e:

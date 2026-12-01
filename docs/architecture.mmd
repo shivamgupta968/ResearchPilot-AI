@@ -1,0 +1,12 @@
+flowchart TD
+  A[User goal] --> B[Streamlit UI]
+  B --> C[Planner]
+  C --> D[Orchestrator]
+  D --> E[Live Web Search]
+  E -->|failure| F[Query simplification and retry]
+  F --> E
+  D --> G[Calculator]
+  E --> H[Source validation and deduplication]
+  G --> H
+  H --> I[Structured report]
+  I --> J[JSON / Markdown export]

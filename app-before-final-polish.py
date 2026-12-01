@@ -1,0 +1,199 @@
+﻿import json
+from datetime import datetime
+import streamlit as st
+from agent.orchestrator import ResearchAgent
+from agent.report import to_markdown
+
+st.set_page_config(page_title="ResearchPilot AI", page_icon="🔬", layout="wide")
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+.stApp {
+ background:radial-gradient(circle at 85% 5%,#39245d55,transparent 35%),
+ radial-gradient(circle at 5% 15%,#087b5c33,transparent 30%),#090b12;
+ color:#f4f5fb;font-family:'DM Sans',sans-serif;
+}
+.block-container{max-width:1400px;padding-top:2rem}
+[data-testid="stSidebar"]{background:#0d101a;border-right:1px solid #292d40}
+.hero{padding:40px;border:1px solid #40365c;border-radius:24px;
+ background:linear-gradient(115deg,#142b2b,#241b40);margin-bottom:25px}
+.hero h1{font-family:'Space Grotesk';font-size:3rem;color:white}
+.hero p{font-size:1.05rem;color:#c2c5d5;max-width:760px}
+.green{color:#20d6a0}.purple{color:#aa91ff}
+.feature{background:#141a29;border:1px solid #30364b;border-radius:16px;padding:20px;min-height:140px}
+.feature h3{font-family:'Space Grotesk';color:#20d6a0}
+.feature p{color:#aeb5c7}
+div[data-testid="stMetric"]{background:#141a29;border:1px solid #30364b;padding:15px;border-radius:14px}
+.stButton>button[kind="primary"]{background:linear-gradient(90deg,#0aa879,#20d6a0);color:#07140f;border:0;font-weight:800;border-radius:10px}
+.stButton>button,.stDownloadButton>button{border-radius:10px;min-height:2.7rem}
+[data-testid="stExpander"]{background:#121827;border:1px solid #30364b;border-radius:12px}
+</style>
+""",unsafe_allow_html=True)
+
+if "history" not in st.session_state:
+    st.session_state.history=[]
+if "result" not in st.session_state:
+    st.session_state.result=None
+
+with st.sidebar:
+    st.markdown("## ✳ Research<span style='color:#20d6a0'>Pilot</span> AI",unsafe_allow_html=True)
+    st.caption("Agentic research workspace")
+    page=st.radio("NAVIGATION",["Home","New Research","Run History","Architecture","About"])
+    st.divider()
+    max_results=st.slider("Maximum search results",3,8,5)
+    induce_failure=st.toggle("Demonstrate failure recovery",False)
+    st.caption("Live web search · Calculator · Retry")
+
+def execute(goal):
+    if len(goal.strip())<12:
+        st.error("Please enter a more specific research goal.")
+        return
+    agent=ResearchAgent(max_results=max_results,induce_failure=induce_failure)
+    with st.spinner("Planning and executing research tools..."):
+        result=agent.run(goal.strip())
+    result["created_at"]=datetime.now().strftime("%d %b %Y %I:%M %p")
+    st.session_state.result=result
+    st.session_state.history.insert(0,result)
+    st.session_state.history=st.session_state.history[:20]
+
+def show_result(result):
+    if not result:
+        st.info("Run a research task to see results here.")
+        return
+    st.markdown("## Research execution")
+    a,b,c,d=st.columns(4)
+    a.metric("Tool calls",result["metrics"]["tool_calls"])
+    b.metric("Sources",len(result["sources"]))
+    c.metric("Recoveries",result["metrics"]["recoveries"])
+    d.metric("Status",result["status"].upper())
+
+    st.markdown("### 01 · Agent plan")
+    for i,step in enumerate(result["plan"],1):
+        with st.container(border=True):
+            st.markdown(f"**{i:02d} · {step['title']}**")
+            st.caption(step["description"])
+
+    st.markdown("### 02 · Tool execution trace")
+    for event in result["trace"]:
+        with st.expander(f"{event['tool']} · {event['status'].upper()}"):
+            st.write(event["message"])
+            if event.get("details"):
+                st.json(event["details"])
+
+    st.markdown("### 03 · Research brief")
+    st.markdown(f"#### {result['report']['title']}")
+    st.write(result["report"]["summary"])
+    for i,item in enumerate(result["report"]["findings"],1):
+        with st.container(border=True):
+            st.markdown(f"**{i}. {item['title']}**")
+            st.write(item["summary"])
+            if item.get("source_url"):
+                st.markdown(f"[Open source ↗]({item['source_url']})")
+
+    st.markdown("### Source library")
+    for source in result["sources"]:
+        st.markdown(f"- [{source['title']}]({source['url']})")
+
+    if result["report"].get("limitations"):
+        with st.expander("Methodology and limitations"):
+            for item in result["report"]["limitations"]:
+                st.write("- "+item)
+
+    x,y=st.columns(2)
+    x.download_button("Download JSON",json.dumps(result,indent=2,ensure_ascii=False),
+        "researchpilot_run.json","application/json",use_container_width=True)
+    y.download_button("Download Markdown",to_markdown(result),
+        "researchpilot_brief.md","text/markdown",use_container_width=True)
+
+if page=="Home":
+    st.markdown("""
+    <div class="hero">
+      <div class="green">AGENTIC AI · AUTONOMOUS RESEARCH WORKSPACE</div>
+      <h1>Turn complex questions<br>into <span class="green">clear research.</span></h1>
+      <p>ResearchPilot AI plans your research, uses live tools, recovers from failures
+      and creates structured reports with source links.</p>
+      <span class="purple">✦ Live web evidence</span> &nbsp; · &nbsp;
+      <span class="green">✦ Visible execution</span> &nbsp; · &nbsp;
+      <span class="purple">✦ Failure recovery</span>
+    </div>
+    """,unsafe_allow_html=True)
+
+    st.markdown("## A smarter research workflow")
+    x,y,z=st.columns(3)
+    with x:
+        st.markdown('<div class="feature"><h3>01 · Plan</h3><p>Break a high-level goal into five visible execution steps.</p></div>',unsafe_allow_html=True)
+    with y:
+        st.markdown('<div class="feature"><h3>02 · Execute</h3><p>Use live web search and calculator tools to gather evidence.</p></div>',unsafe_allow_html=True)
+    with z:
+        st.markdown('<div class="feature"><h3>03 · Recover</h3><p>Retry failures and produce an honest structured report.</p></div>',unsafe_allow_html=True)
+
+    st.markdown("## Start your research")
+    with st.form("home_form"):
+        goal=st.text_area("Research goal",
+            "Research the latest developments in agentic AI. Identify three important trends, explain why they matter, and include reliable source links.",
+            height=120)
+        submit=st.form_submit_button("✦ Start researching",type="primary",use_container_width=True)
+    if submit:
+        execute(goal)
+    show_result(st.session_state.result)
+
+elif page=="New Research":
+    st.title("New research")
+    with st.form("research_form"):
+        goal=st.text_area("Describe your research goal",height=150)
+        submit=st.form_submit_button("Run ResearchPilot",type="primary",use_container_width=True)
+    if submit:
+        execute(goal)
+    show_result(st.session_state.result)
+
+elif page=="Run History":
+    st.title("Research run history")
+    st.caption("History is stored for the current Streamlit session.")
+    if not st.session_state.history:
+        st.info("No research runs yet.")
+    for i,item in enumerate(st.session_state.history):
+        with st.container(border=True):
+            st.write(item["goal"])
+            st.caption(f"{item.get('created_at','')} · {item['status']} · {len(item['sources'])} sources")
+            if st.button("View report",key=f"history_{i}"):
+                st.session_state.result=item
+    show_result(st.session_state.result)
+
+elif page=="Architecture":
+    st.title("System architecture")
+    st.markdown("""
+    <div class="hero" style="text-align:center">
+    <h3>Natural language goal</h3><h2 class="green">↓</h2>
+    <h3>Five-step planner</h3><h2 class="green">↓</h2>
+    <h3>Live web search + Calculator</h3><h2 class="green">↓</h2>
+    <h3>Validation + Retry recovery</h3><h2 class="green">↓</h2>
+    <h3>Structured report + Exports</h3>
+    </div>
+    """,unsafe_allow_html=True)
+    st.markdown("### Project modules")
+    st.write("- `app.py` — Streamlit user interface")
+    st.write("- `agent/planner.py` — Visible execution plan")
+    st.write("- `agent/orchestrator.py` — Tool orchestration and recovery")
+    st.write("- `agent/tools.py` — Web search and calculator")
+    st.write("- `agent/report.py` — Markdown report generation")
+    st.info("The current planner is deterministic, not an LLM.")
+
+elif page=="About":
+    st.title("About ResearchPilot AI")
+    st.markdown('<div class="hero"><h1>Research, with a <span class="green">visible process.</span></h1><p>A transparent tool-using research workflow built to demonstrate planning, orchestration, error recovery and structured reporting.</p></div>',unsafe_allow_html=True)
+    st.markdown("### Capabilities")
+    st.write("- Natural-language research goals")
+    st.write("- Visible five-step plan")
+    st.write("- Live web search and calculator tools")
+    st.write("- Controlled failure and retry")
+    st.write("- Source-linked structured report")
+    st.write("- JSON and Markdown exports")
+    st.markdown("### Limitations")
+    st.write("- Search snippets are not full article verification.")
+    st.write("- DuckDuckGo may throttle requests.")
+    st.write("- Planner is deterministic and not LLM-powered.")
+    st.write("- Run history is session-only.")
+
+st.divider()
+st.caption("RESEARCHPILOT AI · PLAN CLEARLY · USE TOOLS · RECOVER HONESTLY · REPORT WITH SOURCES")
